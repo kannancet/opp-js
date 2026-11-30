@@ -1,6 +1,6 @@
 name: Release
 
-# Publishes to npm when a tag like v0.1.0-alpha.1 is pushed, with provenance.
+# Publishes to npm when a tag like v0.1.0-alpha.1 is pushed.
 # Either configure npm trusted publishing (npmjs.com > package > Settings > Trusted publisher:
 # GitHub Actions, owner "kannancet", repository "opp-js", workflow "release.yml", environment "npm"),
 # or add an automation token as the repository secret NPM_TOKEN.
@@ -32,7 +32,7 @@ jobs:
       - name: Publish
         run: |
           TAG=latest; case "$GITHUB_REF_NAME" in *-*) TAG=next;; esac
-          npm publish --provenance --access public --tag "$TAG"
+          npm publish --access public --tag "$TAG"   # add --provenance once the repository is public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --prerelease
