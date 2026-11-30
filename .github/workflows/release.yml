@@ -1,0 +1,40 @@
+name: Release
+
+# Publishes to npm when a tag like v0.1.0-alpha.1 is pushed, with provenance.
+# Either configure npm trusted publishing (npmjs.com > package > Settings > Trusted publisher:
+# GitHub Actions, owner "kannancet", repository "opp-js", workflow "release.yml", environment "npm"),
+# or add an automation token as the repository secret NPM_TOKEN.
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Tag matches the package version
+        run: |
+          V=$(node -p "require('./package.json').version")
+          [ "v$V" = "${GITHUB_REF_NAME}" ] || { echo "::error::tag ${GITHUB_REF_NAME} does not match version $V"; exit 1; }
+      - run: npm install -g npm@latest
+      - run: npm ci
+      - run: npm test
+      - name: Publish
+        run: |
+          TAG=latest; case "$GITHUB_REF_NAME" in *-*) TAG=next;; esac
+          npm publish --provenance --access public --tag "$TAG"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
