@@ -126,6 +126,7 @@ function stricter<T extends readonly string[]>(a: string, b: string, order: T): 
 export class Model {
   readonly doc: OppDocument;
   readonly catalog: Catalog;
+  readonly settings = new Map<string, OppDocument>();
   readonly concepts = new Map<string, OppDocument>();
   readonly identifiers = new Map<string, OppDocument>();
   readonly patterns = new Map<string, RegExp>();
@@ -141,13 +142,28 @@ export class Model {
     const errs: string[] = [];
     if (doc.catalog.name !== this.catalog.name)
       errs.push(`catalog: model uses '${doc.catalog.name}', loaded catalog is '${this.catalog.name}'`);
+    for (const st of doc.classifications ?? []) {
+      const cid = st.class;
+      if (!this.catalog.has(cid)) {
+        errs.push(`classifications/${cid}: not a class of the '${this.catalog.name}' catalog`);
+        continue;
+      }
+      if (this.settings.has(cid)) errs.push(`classifications/${cid}: listed more than once`);
+      const base = this.catalog.get(cid);
+      if ("sensitivity" in st && idx(SENSITIVITY, st.sensitivity) < idx(SENSITIVITY, base.sensitivity))
+        errs.push(`classifications/${cid}: sensitivity lower than the catalog's`);
+      if ("handling" in st && idx(HANDLING, st.handling) < idx(HANDLING, base.handling))
+        errs.push(`classifications/${cid}: handling less protective than the catalog's`);
+      this.settings.set(cid, st);
+    }
     for (const c of doc.concepts ?? []) {
       if (this.catalog.has(c.id) || this.concepts.has(c.id)) errs.push(`concepts/${c.id}: id already used`);
       if (!this.catalog.has(c.extends)) {
         errs.push(`concepts/${c.id}: extends unknown class ${c.extends}`);
         continue;
       }
-      const base = this.catalog.get(c.extends);
+      const st = this.settings.get(c.extends) ?? {};
+      const base = { ...this.catalog.get(c.extends), ...(st.sensitivity ? { sensitivity: st.sensitivity } : {}), ...(st.handling ? { handling: st.handling } : {}) };
       if ("sensitivity" in c && idx(SENSITIVITY, c.sensitivity) < idx(SENSITIVITY, base.sensitivity))
         errs.push(`concepts/${c.id}: sensitivity lower than ${c.extends}`);
       if ("handling" in c && idx(HANDLING, c.handling) < idx(HANDLING, base.handling))
@@ -196,10 +212,14 @@ export class Model {
   }
 
   /** [sensitivity, handling] of a class or concept. */
+  /** [sensitivity, handling] of a class or concept, after the model's classification settings. */
   profile(id: string): [Sensitivity, Handling] {
     const base = this.baseClass(id);
+    const st = this.settings.get(base.id) ?? {};
+    const s = st.sensitivity ?? base.sensitivity;
+    const h = st.handling ?? base.handling;
     const c = this.concepts.get(id) ?? {};
-    return [c.sensitivity ?? base.sensitivity, c.handling ?? base.handling];
+    return [stricter(c.sensitivity ?? s, s, SENSITIVITY) as Sensitivity, stricter(c.handling ?? h, h, HANDLING) as Handling];
   }
 
   label(id: string): string {

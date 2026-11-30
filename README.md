@@ -72,7 +72,7 @@ await sendToLlm(result.safe_content ?? original);   // pseudonymized when needed
 | `Model`, `Catalog` | Load a privacy model or catalog, validate it, resolve every class and concept |
 | `model.action(id, destination)` | The action for content of a class going to `internal`, `partner`, `external_ai` or `public` |
 | `validate`, `schemaErrors` | Conformance checks, with every problem listed |
-| `baseline()`, `presets()`, `presetForNaics()` | The baseline catalog (87 classes) and 15 industry presets, bundled |
+| `baseline()`, `presets()`, `presetForNaics()` | The baseline catalog (179 classes) and 15 industry presets, bundled |
 | `EngineClient` | `check`, `explain`, `classes`, `model`, `health` against OPP Engine, using `fetch` |
 | `opp` CLI | `opp validate`, `opp classes` |
 

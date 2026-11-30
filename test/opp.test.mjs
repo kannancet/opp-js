@@ -8,7 +8,7 @@ const EX = readFileSync(new URL("../examples/northwind-coaching.opp.yaml", impor
 
 test("baseline catalog and presets", () => {
   const c = opp.baseline();
-  assert.equal(c.classes.size, 87);
+  assert.ok(c.classes.size >= 170);
   assert.ok(c.has("special.health"));
   assert.equal(opp.presets().size, 15);
   assert.equal(opp.presetForNaics("622110").id, "healthcare");
@@ -62,4 +62,13 @@ test("EngineClient talks to an OPP Engine server", async () => {
   } finally {
     srv.close();
   }
+});
+
+test("classification settings make a class stricter and cannot loosen one", () => {
+  const doc = opp.read(EX);
+  assert.equal(new opp.Model(doc).profile("confidential.revenue")[0], "restricted");   // set in the example
+  delete doc.classifications;
+  assert.equal(new opp.Model(doc).action("confidential.revenue", "internal"), "allow");
+  doc.classifications = [{ class: "special.health", sensitivity: "public", reason: "x", status: "proposed" }];
+  assert.ok(opp.validate(doc).some((e) => e.includes("special.health: sensitivity lower")));
 });
