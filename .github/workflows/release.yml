@@ -33,7 +33,7 @@ jobs:
         run: |
           # Pre-releases go to "latest" until the first stable release, so a plain `npm install` gets them.
           TAG=latest
-          npm publish --access public --tag "$TAG"   # add --provenance once the repository is public
+          npm publish --provenance --access public --tag "$TAG"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --prerelease
