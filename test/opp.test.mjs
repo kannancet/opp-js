@@ -8,7 +8,7 @@ const EX = readFileSync(new URL("../examples/northwind-coaching.opp.yaml", impor
 
 test("baseline catalog and presets", () => {
   const c = opp.baseline();
-  assert.equal(c.classes.size, 33);
+  assert.equal(c.classes.size, 87);
   assert.ok(c.has("special.health"));
   assert.equal(opp.presets().size, 15);
   assert.equal(opp.presetForNaics("622110").id, "healthcare");
