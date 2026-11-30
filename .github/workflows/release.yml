@@ -31,7 +31,8 @@ jobs:
       - run: npm test
       - name: Publish
         run: |
-          TAG=latest; case "$GITHUB_REF_NAME" in *-*) TAG=next;; esac
+          # Pre-releases go to "latest" until the first stable release, so a plain `npm install` gets them.
+          TAG=latest
           npm publish --access public --tag "$TAG"   # add --provenance once the repository is public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
