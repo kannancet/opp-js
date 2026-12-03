@@ -20,7 +20,7 @@
 
 <!-- opp-nav:start -->
 <p align="center">
-  <a href="https://openprivacyprotocol.com/">openprivacyprotocol.com</a> &nbsp;|&nbsp; <a href="https://github.com/kannancet/open-privacy-protocol">Spec</a> &nbsp;·&nbsp; <a href="https://github.com/kannancet/open-privacy-protocol-engine">Engine</a> &nbsp;·&nbsp; <a href="https://github.com/kannancet/open-privacy-protocol-model">Model</a> &nbsp;·&nbsp; <a href="https://github.com/kannancet/opp-python">Python</a> &nbsp;·&nbsp; <b>JavaScript</b>
+  <a href="https://openprivacyprotocol.com/">openprivacyprotocol.com</a> &nbsp;·&nbsp; <a href="https://openprivacyprotocol.com/guide/"><b>Step-by-step guide</b></a> &nbsp;|&nbsp; <a href="https://github.com/kannancet/open-privacy-protocol">Spec</a> &nbsp;·&nbsp; <a href="https://github.com/kannancet/open-privacy-protocol-engine">Engine</a> &nbsp;·&nbsp; <a href="https://github.com/kannancet/open-privacy-protocol-model">Model</a> &nbsp;·&nbsp; <a href="https://github.com/kannancet/opp-python">Python</a> &nbsp;·&nbsp; <b>JavaScript</b>
 </p>
 <!-- opp-nav:end -->
 
@@ -37,6 +37,22 @@ npm install open-privacy-protocol
 ```
 
 Works in Node.js 18+, Bun and Deno. ESM, fully typed, two small dependencies (`ajv`, `yaml`).
+
+## Start here
+
+This library validates privacy models and calls OPP Engine. To set up the engine and a privacy model for your own data first, follow the **[step-by-step guide](https://openprivacyprotocol.com/guide/)**; each step ends with a check that it worked.
+
+| Step | |
+|---|---|
+| 1 | [Install](https://openprivacyprotocol.com/guide/install/) |
+| 2 | [Connect your data](https://openprivacyprotocol.com/guide/connect/) |
+| 3 | [Generate the privacy model](https://openprivacyprotocol.com/guide/generate/) |
+| 4 | [Review and customize](https://openprivacyprotocol.com/guide/customize/) |
+| 5 | [Test decisions](https://openprivacyprotocol.com/guide/test/) |
+| 6 | [Serve to agents over MCP](https://openprivacyprotocol.com/guide/mcp/) |
+| 7 | [Deploy as a service](https://openprivacyprotocol.com/guide/deploy/) |
+
+New to the ideas? Read [Core concepts](https://openprivacyprotocol.com/get-started/concepts/). Want a five-minute try on example data first? See [Get started](https://openprivacyprotocol.com/get-started/).
 
 ## Quick start
 
