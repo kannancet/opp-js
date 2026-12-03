@@ -9,6 +9,8 @@
 
 <h3 align="center">OPP for JavaScript and TypeScript</h3>
 
+<p align="center"><b>The privacy context layer for AI</b></p>
+
 <p align="center">
   <a href="https://www.npmjs.com/package/open-privacy-protocol"><img alt="npm" src="https://img.shields.io/npm/v/open-privacy-protocol?color=8964F4&style=flat-square"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-5689F5?style=flat-square"></a>

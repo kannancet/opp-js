@@ -1,9 +1,11 @@
 {
   "name": "open-privacy-protocol",
   "version": "0.2.0-alpha.1",
-  "description": "Open Privacy Protocol (OPP) for JavaScript and TypeScript: validate privacy models and destination registries, resolve how sensitive data may be used and shared (redaction, pseudonymization, blocking, confidential or encrypted compute), and call OPP Engine.",
+  "description": "Open Privacy Protocol (OPP) for JavaScript and TypeScript, the privacy context layer for AI: validate privacy models and destination registries, resolve what may go where and under which conditions, and call OPP Engine.",
   "keywords": [
     "privacy",
+    "privacy-context",
+    "ai-privacy",
     "pii",
     "pii-redaction",
     "data-classification",
