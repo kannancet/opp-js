@@ -1,0 +1,261 @@
+{
+  "opp": "0.2.0.dev0",
+  "model": "model.opp.yaml",
+  "destinations": "destinations.yaml",
+  "cases": [
+    {
+      "name": "ordinary API, no purpose: the default matrix blocks restricted data",
+      "class": "special.health",
+      "destination": "external_ai",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "block",
+        "rule": "default.restricted.external_ai",
+        "unmet": false,
+        "obligations": []
+      }
+    },
+    {
+      "name": "authorised purpose but plaintext mode: requirement unmet, blocked",
+      "class": "special.health",
+      "destination": "external_ai",
+      "purpose": "medical_analysis",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "block",
+        "rule": "health-private-compute",
+        "unmet": true,
+        "obligations": []
+      }
+    },
+    {
+      "name": "registry plaintext mode with the purpose: still unmet",
+      "class": "special.health",
+      "destination": "vendor-x",
+      "mode": "api",
+      "purpose": "medical_analysis",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "block",
+        "rule": "health-private-compute",
+        "unmet": true,
+        "obligations": []
+      }
+    },
+    {
+      "name": "verified enclave in an allowed region: allowed with obligations",
+      "class": "special.health",
+      "destination": "vendor-x",
+      "mode": "enclave",
+      "purpose": "medical_analysis",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "allow",
+        "rule": "health-private-compute",
+        "unmet": false,
+        "obligations": [
+          "enforce_mode",
+          "no_plaintext_fallback",
+          "check_output",
+          "record_decision"
+        ]
+      }
+    },
+    {
+      "name": "approved FHE with client-held keys: allowed with obligations",
+      "class": "special.health",
+      "destination": "vendor-y-fhe",
+      "purpose": "medical_analysis",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "allow",
+        "rule": "health-private-compute",
+        "unmet": false,
+        "obligations": [
+          "enforce_mode",
+          "no_plaintext_fallback",
+          "check_output",
+          "record_decision"
+        ]
+      }
+    },
+    {
+      "name": "FHE approval expired: no longer satisfies, blocked",
+      "class": "special.health",
+      "destination": "vendor-y-fhe",
+      "purpose": "medical_analysis",
+      "today": "2027-03-01",
+      "expect": {
+        "action": "block",
+        "rule": "health-private-compute",
+        "unmet": true,
+        "obligations": []
+      }
+    },
+    {
+      "name": "attestation expired: no longer satisfies, blocked",
+      "class": "special.health",
+      "destination": "vendor-x",
+      "mode": "enclave",
+      "purpose": "medical_analysis",
+      "today": "2027-07-01",
+      "expect": {
+        "action": "block",
+        "rule": "health-private-compute",
+        "unmet": true,
+        "obligations": []
+      }
+    },
+    {
+      "name": "enclave only asserted by the provider: blocked",
+      "class": "special.health",
+      "destination": "vendor-z",
+      "purpose": "medical_analysis",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "block",
+        "rule": "health-private-compute",
+        "unmet": true,
+        "obligations": []
+      }
+    },
+    {
+      "name": "protected compute but a different purpose: the grant does not apply",
+      "class": "special.health",
+      "destination": "vendor-x",
+      "mode": "enclave",
+      "purpose": "summarisation",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "block",
+        "rule": "default.restricted.external_ai",
+        "unmet": false,
+        "obligations": []
+      }
+    },
+    {
+      "name": "protected compute without a purpose: the grant does not apply",
+      "class": "special.health",
+      "destination": "vendor-x",
+      "mode": "enclave",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "block",
+        "rule": "default.restricted.external_ai",
+        "unmet": false,
+        "obligations": []
+      }
+    },
+    {
+      "name": "an unconditional block beats a conditional grant listed before it",
+      "class": "special.genetic",
+      "destination": "vendor-y-fhe",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "block",
+        "rule": "genetic-never",
+        "unmet": false,
+        "obligations": []
+      }
+    },
+    {
+      "name": "a conditional override is ignored where an unconditional block matches",
+      "class": "special.genetic",
+      "destination": "external_ai",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "block",
+        "rule": "genetic-never",
+        "unmet": false,
+        "obligations": []
+      }
+    },
+    {
+      "name": "fall_through: unmet requirement falls back to the matrix",
+      "class": "personal.email",
+      "destination": "external_ai",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "pseudonymize",
+        "rule": "default.confidential.external_ai",
+        "unmet": false,
+        "obligations": []
+      }
+    },
+    {
+      "name": "fall_through rule met by an asserted enclave is still unmet",
+      "class": "personal.email",
+      "destination": "vendor-z",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "pseudonymize",
+        "rule": "default.confidential.external_ai",
+        "unmet": false,
+        "obligations": []
+      }
+    },
+    {
+      "name": "requirement met by a verified enclave",
+      "class": "personal.email",
+      "destination": "vendor-x",
+      "mode": "enclave",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "allow",
+        "rule": "email-enclave",
+        "unmet": false,
+        "obligations": []
+      }
+    },
+    {
+      "name": "override targets match exactly: a concept is not covered by its class's override",
+      "class": "org.patient_notes",
+      "destination": "vendor-x",
+      "mode": "enclave",
+      "purpose": "medical_analysis",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "block",
+        "rule": "default.restricted.external_ai",
+        "unmet": false,
+        "obligations": []
+      }
+    },
+    {
+      "name": "an override without an id is named by its position",
+      "class": "confidential.revenue",
+      "destination": "partner",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "allow",
+        "rule": "overrides[4]",
+        "unmet": false,
+        "obligations": []
+      }
+    },
+    {
+      "name": "on_unmet: review cannot soften an unconditional block",
+      "class": "special.biometric",
+      "destination": "external_ai",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "block",
+        "rule": "biometric-never",
+        "unmet": false,
+        "obligations": []
+      }
+    },
+    {
+      "name": "nor can the conditional override's allow when its requirement is met",
+      "class": "special.biometric",
+      "destination": "vendor-y-fhe",
+      "today": "2026-12-03",
+      "expect": {
+        "action": "block",
+        "rule": "biometric-never",
+        "unmet": false,
+        "obligations": []
+      }
+    }
+  ]
+}

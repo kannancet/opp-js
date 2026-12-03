@@ -1,0 +1,8 @@
+opp: "0.1.0"
+name: bad
+organization: Bad
+catalog: {name: baseline, version: "0.1.0"}
+sources: []
+rules:
+  overrides:
+    - {target: special.health, destination: external_ai, action: allow, requires: {mechanism: fhe}}

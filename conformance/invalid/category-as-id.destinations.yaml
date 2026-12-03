@@ -1,0 +1,7 @@
+opp: "0.2.0"
+name: bad
+destinations:
+  - id: external_ai
+    category: external_ai
+    modes:
+      - {id: m, mechanism: plaintext, plaintext_access: provider, key_custody: provider, retention: retained, assurance: asserted}

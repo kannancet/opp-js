@@ -1,0 +1,7 @@
+opp: "0.2.0"
+name: bad
+destinations:
+  - id: v
+    category: external_ai
+    modes:
+      - {id: m, mechanism: tee, plaintext_access: enclave, key_custody: provider, retention: none, assurance: approved}

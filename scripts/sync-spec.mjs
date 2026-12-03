@@ -1,6 +1,7 @@
-// Copy the specification's schemas, baseline catalog and presets into src/data.ts (as JSON) and the
-// example into examples/.   node scripts/sync-spec.mjs ../open-privacy-protocol
-import { readFileSync, writeFileSync, readdirSync, copyFileSync } from "node:fs";
+// Copy the specification's schemas, baseline catalog and presets into src/data.ts (as JSON), the
+// example into examples/ and the conformance fixtures into conformance/.
+//   node scripts/sync-spec.mjs ../open-privacy-protocol
+import { readFileSync, writeFileSync, readdirSync, copyFileSync, cpSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import YAML from "yaml";
 
@@ -21,7 +22,11 @@ export const BASELINE_CATALOG = ${JSON.stringify(catalog)};
 export const PRESETS_DOCUMENT = ${JSON.stringify(presets)};
 `;
 writeFileSync(new URL("../src/data.ts", import.meta.url), out);
-for (const f of readdirSync(join(spec, "examples")).filter((f) => f.endsWith(".opp.yaml"))) {
+for (const f of readdirSync(join(spec, "examples")).filter((f) => /\.(opp|destinations)\.yaml$/.test(f))) {
   copyFileSync(join(spec, "examples", f), new URL(`../examples/${f}`, import.meta.url));
 }
+// The conformance fixtures are used by the tests only; they are not part of the published package.
+const conformance = new URL("../conformance/", import.meta.url);
+rmSync(conformance, { recursive: true, force: true });
+cpSync(join(spec, "conformance"), conformance, { recursive: true });
 console.log(`synced ${Object.keys(schemas).length} schemas, ${catalog.classes.length} classes, ${presets.presets.length} presets`);

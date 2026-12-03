@@ -1,0 +1,5 @@
+opp: "0.3.0"
+name: bad
+organization: Bad
+catalog: {name: baseline, version: "0.1.0"}
+sources: []

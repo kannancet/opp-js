@@ -26,7 +26,8 @@
 
 The JavaScript and TypeScript SDK for the [Open Privacy Protocol](https://openprivacyprotocol.com/) (OPP), the open standard for
 describing what is private and confidential in any data. Use it in agents, LLM gateways and web services to validate
-privacy models, decide what may be shared with each destination (PII redaction, pseudonymization, blocking), and call
+privacy models, resolve how sensitive information may be used and shared, whatever protects it (redaction,
+pseudonymization, blocking, or routing to confidential or encrypted compute), and call
 an [OPP Engine](https://github.com/kannancet/open-privacy-protocol-engine) query server.
 
 ```bash
@@ -53,6 +54,29 @@ validate(readFileSync("acme.opp.yaml", "utf8"));  // [] when the document confor
 npx open-privacy-protocol validate acme.opp.yaml
 ```
 
+### Protection-aware rules (OPP 0.2)
+
+Since OPP 0.2 a rule can depend on how a destination processes the content and on the purpose of the request.
+A destination registry lists the services behind each category and the modes they offer.
+
+```ts
+import { Destinations, Model } from "open-privacy-protocol";
+import { readFileSync } from "node:fs";
+
+const model = new Model(readFileSync("acme.opp.yaml", "utf8"));
+const registry = new Destinations(readFileSync("acme.destinations.yaml", "utf8"));
+
+// A registry id and one of its modes, or a bare category for an ordinary plaintext API.
+const { category, mode } = registry.resolve("vendor-x", "enclave");
+const decision = model.decide("special.health", category, { mode, purpose: "medical_analysis" });
+
+decision.action;        // "allow" when the mode meets the rule's requirement, otherwise "block"
+decision.rule;          // the override id, or "default.restricted.external_ai"
+decision.obligations;   // e.g. ["enforce_mode", "no_plaintext_fallback"]: fulfil each one before sending
+```
+
+Pass only a purpose the caller is authorised for. `model.action(id, destination)` still returns the action alone.
+
 ### Ask OPP Engine before an agent shares
 
 ```ts
@@ -71,9 +95,12 @@ await sendToLlm(result.safe_content ?? original);   // pseudonymized when needed
 |---|---|
 | `Model`, `Catalog` | Load a privacy model or catalog, validate it, resolve every class and concept |
 | `model.action(id, destination)` | The action for content of a class going to `internal`, `partner`, `external_ai` or `public` |
+| `model.decide(id, destination, { mode, purpose })` | The action with the rule that produced it, whether its requirement was unmet, and the obligations |
+| `Destinations` | Load a destination registry; `resolve(destination, mode)` and `forEndpoint(host)` |
 | `validate`, `schemaErrors` | Conformance checks, with every problem listed |
 | `baseline()`, `presets()`, `presetForNaics()` | The baseline catalog (179 classes) and 15 industry presets, bundled |
 | `EngineClient` | `check`, `explain`, `classes`, `model`, `health` against OPP Engine, using `fetch` |
+| `mustEnforce(result)` | The obligations of a check result, to fulfil before sending |
 | `opp` CLI | `opp validate`, `opp classes` |
 
 Behaviour matches the [Python package](https://github.com/kannancet/opp-python); both bundle the schemas, catalog

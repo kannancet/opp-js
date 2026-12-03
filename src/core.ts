@@ -4,7 +4,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import YAML from "yaml";
 import { BASELINE_CATALOG, PRESETS_DOCUMENT, SCHEMAS } from "./data.js";
 
-export const SPEC_VERSION = "0.1.0.dev0";
+export const SPEC_VERSION = "0.2.0.dev0";
 export const SENSITIVITY = ["public", "internal", "confidential", "restricted"] as const;
 export const HANDLING = ["allow", "generalize", "pseudonymize", "redact", "block"] as const;
 export const DESTINATIONS = ["internal", "partner", "external_ai", "public"] as const;
@@ -15,7 +15,129 @@ export type Sensitivity = (typeof SENSITIVITY)[number];
 export type Handling = (typeof HANDLING)[number];
 export type Destination = (typeof DESTINATIONS)[number];
 export type Action = (typeof ACTION_ORDER)[number];
-export type DocumentKind = "catalog" | "model" | "presets";
+/** How a destination processes content (spec section 2.6). */
+export const MECHANISMS = ["plaintext", "tee", "fhe", "mpc", "local"] as const;
+/** How far a capability claim is backed, lowest first (spec section 2.7). */
+export const ASSURANCE = ["asserted", "approved", "verified"] as const;
+/** Who can read the content while it is processed, most protective first. */
+export const PLAINTEXT_ACCESS = ["none", "enclave", "provider"] as const;
+export const RETENTION = ["none", "transient", "retained"] as const;
+/** What the sender must do when a decision carries it (spec section 2.8). */
+export const OBLIGATIONS = ["enforce_mode", "no_plaintext_fallback", "check_output", "record_decision", "human_approval"] as const;
+const VERIFIABLE_EVIDENCE: readonly string[] = ["attestation", "client_build"];
+
+export type Mechanism = (typeof MECHANISMS)[number];
+export type Assurance = (typeof ASSURANCE)[number];
+export type PlaintextAccess = (typeof PLAINTEXT_ACCESS)[number];
+export type Retention = (typeof RETENTION)[number];
+export type Obligation = (typeof OBLIGATIONS)[number];
+export type KeyCustody = "client" | "provider" | "shared";
+export type OnUnmet = "block" | "review" | "fall_through";
+export type DocumentKind = "catalog" | "model" | "presets" | "destinations";
+/** Every bundled schema: the document kinds, and the Decision an engine returns. */
+export type SchemaKind = DocumentKind | "decision";
+
+/** Evidence behind a mode's assurance. Dates are ISO `YYYY-MM-DD` strings. */
+export interface Evidence {
+  kind: "admin_approval" | "contract" | "audit_report" | "attestation" | "client_build";
+  ref: string;
+  issued?: string;
+  expires?: string;
+  verifier?: string;
+}
+
+/** One way a destination processes content (spec section 5.1). */
+export interface Mode {
+  id: string;
+  mechanism: Mechanism;
+  plaintext_access: PlaintextAccess;
+  key_custody: KeyCustody;
+  retention: Retention;
+  assurance: Assurance;
+  region?: string;
+  operations?: string[];
+  evidence?: Evidence[];
+}
+
+/** What an override requires of the mode used (spec section 5). */
+export interface Requirement {
+  mechanism?: Mechanism;
+  key_custody?: KeyCustody;
+  plaintext_access?: PlaintextAccess;
+  retention?: Retention;
+  regions?: string[];
+  assurance?: "approved" | "verified";
+}
+/** One Requirement, or `any_of` a list of them. */
+export type Requires = Requirement | { any_of: Requirement[] };
+
+/** An entry of `rules.overrides`. */
+export interface Override {
+  target: string;
+  destination: Destination;
+  action: Action | "handling";
+  reason?: string;
+  id?: string;
+  purpose?: string;
+  requires?: Requires;
+  obligations?: Obligation[];
+  on_unmet?: OnUnmet;
+}
+
+export interface Purpose {
+  id: string;
+  label: string;
+  description?: string;
+}
+
+/** An entry of a destination registry. */
+export interface DestinationEntry {
+  id: string;
+  label?: string;
+  category: Destination;
+  endpoints?: string[];
+  modes: Mode[];
+}
+
+/** What `Destinations.resolve` returns: the category, the registry entry (null for a bare category) and the mode. */
+export interface ResolvedDestination {
+  category: Destination;
+  entry: DestinationEntry | null;
+  mode: Mode;
+}
+
+/** What `Model.decide` returns. */
+export interface DecideResult {
+  action: Action;
+  /** The override `id`, `overrides[N]`, or `default.<sensitivity>.<destination>`. */
+  rule: string;
+  /** True when the rule's `requires` was not met by the mode. */
+  unmet: boolean;
+  obligations: Obligation[];
+  reason: string;
+}
+
+export interface DecideOptions {
+  /** How the destination will process the content: a mode of a registry entry. An ordinary plaintext API when omitted. */
+  mode?: Mode | null;
+  /** The purpose the caller is authorised for. */
+  purpose?: string | null;
+  sensitivity?: Sensitivity;
+  handling?: Handling;
+  targetNames?: readonly string[];
+  /** Evaluation date for evidence expiry, `YYYY-MM-DD`. The current UTC date when omitted. */
+  today?: string;
+}
+
+/** The mode assumed when a request names only a destination category: an ordinary API that reads the content. */
+export const PLAINTEXT_MODE: Readonly<Mode> = Object.freeze({
+  id: "plaintext",
+  mechanism: "plaintext",
+  plaintext_access: "provider",
+  key_custody: "provider",
+  retention: "retained",
+  assurance: "asserted",
+});
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type OppDocument = Record<string, any>;
 
@@ -39,10 +161,10 @@ export class OppError extends Error {
 }
 
 const ajv = new Ajv2020({ allErrors: true, strict: false, validateFormats: false });
-const validators = new Map<DocumentKind, ReturnType<typeof ajv.compile>>();
+const validators = new Map<SchemaKind, ReturnType<typeof ajv.compile>>();
 
 /** The JSON Schema for a document kind. */
-export function schema(kind: DocumentKind): object {
+export function schema(kind: SchemaKind): object {
   return (SCHEMAS as Record<string, object>)[kind];
 }
 
@@ -55,23 +177,52 @@ export function read(src: string | OppDocument): OppDocument {
 }
 
 export function kindOf(doc: OppDocument): DocumentKind {
+  if ("destinations" in doc) return "destinations";
   if ("presets" in doc) return "presets";
   if ("classes" in doc) return "catalog";
   if ("catalog" in doc) return "model";
-  throw new OppError("not an OPP document: no 'classes' (catalog) or 'catalog' (model) at the root");
+  throw new OppError("not an OPP document: no 'classes' (catalog), 'catalog' (model), 'presets' or 'destinations' at the root");
 }
 
-export function schemaErrors(doc: OppDocument, kind?: DocumentKind): string[] {
+function minor(version: unknown): [number, number] | null {
+  const m = /^(\d+)\.(\d+)/.exec(String(version));
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+
+const isMapping = (v: unknown): v is OppDocument => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** True when a privacy model uses a field that 0.1 implementations do not know. */
+function uses02(doc: OppDocument): boolean {
+  const fresh = ["id", "purpose", "requires", "obligations", "on_unmet"];
+  const overrides: unknown = (doc.rules || {}).overrides || [];
+  return "purposes" in doc || (Array.isArray(overrides) && overrides.some((o) => isMapping(o) && fresh.some((f) => f in o)));
+}
+
+/** Spec section 1.1: reject documents written for a later version, and 0.2 features declared as 0.1. */
+export function versionErrors(doc: OppDocument, kind?: SchemaKind): string[] {
+  const v = minor(doc.opp ?? "");
+  const mine = minor(SPEC_VERSION)!;
+  if (!v) return ["opp: not a version (expected MAJOR.MINOR...)"];
+  if (v[0] > mine[0] || (v[0] === mine[0] && v[1] > mine[1]))
+    return [`opp: written for OPP ${doc.opp}; this implementation supports up to ${mine[0]}.${mine[1]}`];
+  const k = kind ?? kindOf(doc);
+  const before02 = v[0] === 0 && v[1] < 2;
+  if (before02 && (k === "destinations" || (k === "model" && uses02(doc))))
+    return [`opp: this document uses OPP 0.2 features but declares ${doc.opp}`];
+  return [];
+}
+
+export function schemaErrors(doc: OppDocument, kind?: SchemaKind): string[] {
   const k = kind ?? kindOf(doc);
   let v = validators.get(k);
   if (!v) {
     v = ajv.compile(schema(k));
     validators.set(k, v);
   }
-  if (v(doc)) return [];
-  return (v.errors ?? [])
-    .map((e) => `${e.instancePath.replace(/^\//, "") || "(root)"}: ${e.message ?? "invalid"}`)
-    .sort();
+  const errs = v(doc)
+    ? []
+    : (v.errors ?? []).map((e) => `${e.instancePath.replace(/^\//, "") || "(root)"}: ${e.message ?? "invalid"}`).sort();
+  return typeof doc.opp === "string" ? [...errs, ...versionErrors(doc, k)] : errs;
 }
 
 const idx = <T extends readonly string[]>(order: T, v: string) => order.indexOf(v as T[number]);
@@ -131,7 +282,8 @@ export class Model {
   readonly identifiers = new Map<string, OppDocument>();
   readonly patterns = new Map<string, RegExp>();
   readonly rules: Record<Sensitivity, Record<Destination, RuleCell>>;
-  readonly overrides: OppDocument[];
+  readonly overrides: Override[];
+  readonly purposes = new Map<string, Purpose>();
 
   constructor(src: string | OppDocument, catalog?: Catalog) {
     const doc = read(src);
@@ -193,8 +345,20 @@ export class Model {
           if (!this.known(c.class)) errs.push(`sources/${s.id}/${d.name}: unknown topic class ${c.class}`);
       }
     }
-    if (errs.length) throw new OppError(errs);
     const rules = doc.rules ?? {};
+    for (const p of doc.purposes ?? []) this.purposes.set(p.id, p);
+    if (this.purposes.size !== (doc.purposes ?? []).length) errs.push("purposes: duplicate id");
+    const ids = new Set<string>();
+    (rules.overrides ?? []).forEach((o: Override, n: number) => {
+      const where = `rules/overrides/${o.id ?? n}`;
+      if ("id" in o) {
+        if (ids.has(o.id!)) errs.push(`${where}: duplicate id`);
+        ids.add(o.id!);
+      }
+      if ("purpose" in o && !this.purposes.has(o.purpose!)) errs.push(`${where}: purpose '${o.purpose}' is not declared in purposes`);
+      if ("on_unmet" in o && !("requires" in o)) errs.push(`${where}: on_unmet needs requires`);
+    });
+    if (errs.length) throw new OppError(errs);
     this.rules = Object.fromEntries(
       SENSITIVITY.map((s) => [s, { ...DEFAULT_RULES[s], ...(rules.default?.[s] ?? {}) }]),
     ) as Record<Sensitivity, Record<Destination, RuleCell>>;
@@ -226,18 +390,55 @@ export class Model {
     return (this.concepts.get(id) ?? this.catalog.get(id)).label;
   }
 
-  /** Action for content of class or concept `id` going to `destination` (spec section 5). */
-  action(id: string, destination: Destination, opts: { sensitivity?: Sensitivity; handling?: Handling; targetNames?: string[] } = {}): Action {
+  /**
+   * The decision for content of class or concept `id` going to `destination` (spec section 5).
+   *
+   * `destination` is a category. `opts.mode` is how the destination will process the content: a mode of a
+   * destination registry entry, or nothing for an ordinary plaintext API. `opts.purpose` is the purpose the
+   * caller is authorised for, if any.
+   */
+  decide(id: string, destination: Destination, opts: DecideOptions = {}): DecideResult {
     if (!DESTINATIONS.includes(destination)) throw new OppError(`unknown destination ${destination}`);
+    const purpose = opts.purpose ?? null;
+    if (purpose !== null && !this.purposes.has(purpose)) throw new OppError(`unknown purpose ${purpose}`);
+    const mode = opts.mode && Object.keys(opts.mode).length ? opts.mode : PLAINTEXT_MODE;
     const [s0, h0] = this.profile(id);
-    const s = opts.sensitivity ?? s0;
-    const h = opts.handling ?? h0;
+    const s = opts.sensitivity || s0;
+    const h = opts.handling || h0;
     const targets = [id, ...(opts.targetNames ?? [])];
-    for (const o of this.overrides) {
-      if (o.destination === destination && targets.includes(o.target)) return (o.action === "handling" ? h : o.action) as Action;
+
+    const result = (action: string, rule: string, o?: Override, unmet = false): DecideResult => ({
+      action: (action === "handling" ? h : action) as Action,
+      rule,
+      unmet,
+      obligations: unmet || !o ? [] : [...(o.obligations ?? [])],
+      reason: unmet ? "" : (o?.reason ?? ""),
+    });
+    const name = (n: number, o: Override) => o.id ?? `overrides[${n}]`;
+    const conditional = (o: Override) => "requires" in o || "purpose" in o;
+
+    const matches: [number, Override][] = [];
+    this.overrides.forEach((o, n) => {
+      if (o.destination === destination && targets.includes(o.target)) matches.push([n, o]);
+    });
+    const hardBlock = matches.find(([, o]) => o.action === "block" && !conditional(o));
+    for (const [n, o] of matches) {
+      const rule = name(n, o);
+      if (conditional(o) && hardBlock) continue; // a conditional override never lifts a plain block
+      if ("purpose" in o && o.purpose !== purpose) continue; // a grant for another purpose does not apply
+      if ("requires" in o && !satisfies(mode, o.requires!, opts.today)) {
+        const onUnmet = o.on_unmet ?? "block";
+        if (onUnmet === "fall_through") continue;
+        return result(onUnmet, rule, o, true);
+      }
+      return result(o.action, rule, o);
     }
-    const a = this.rules[s][destination];
-    return (a === "handling" ? h : a) as Action;
+    return result(this.rules[s][destination], `default.${s}.${destination}`);
+  }
+
+  /** Action for content of class or concept `id` going to `destination` (spec section 5). */
+  action(id: string, destination: Destination, opts: DecideOptions = {}): Action {
+    return this.decide(id, destination, opts).action;
   }
 
   /** [sensitivity, handling] of a field: its overrides, else the strictest of its classes. */
@@ -250,6 +451,105 @@ export class Model {
       hand = stricter(h, hand, HANDLING);
     }
     return [(field.sensitivity ?? sens) as Sensitivity, (field.handling ?? hand) as Handling];
+  }
+}
+
+/** The assurance a mode can claim today: its evidence must be present, unexpired and of the right kind. */
+export function effectiveAssurance(mode: Partial<Mode>, today?: string): Assurance {
+  const day = today || new Date().toISOString().slice(0, 10);
+  const level = mode.assurance ?? "asserted";
+  const live = (mode.evidence ?? []).filter((e) => (e.expires ?? "9999-12-31") >= day);
+  if (level === "asserted" || !live.length) return "asserted";
+  if (level === "verified" && !live.some((e) => VERIFIABLE_EVIDENCE.includes(e.kind))) return "approved";
+  return level;
+}
+
+function meets(mode: Partial<Mode>, req: Requirement, today?: string): boolean {
+  if ("mechanism" in req && mode.mechanism !== req.mechanism) return false;
+  if ("key_custody" in req && mode.key_custody !== req.key_custody) return false;
+  const ordered = [["plaintext_access", PLAINTEXT_ACCESS], ["retention", RETENTION]] as const;
+  for (const [key, order] of ordered)
+    if (key in req && idx(order, mode[key] ?? order[order.length - 1]) > idx(order, req[key]!)) return false;
+  if ("regions" in req && !(mode.region !== undefined && req.regions!.includes(mode.region))) return false;
+  const need = req.assurance ?? "approved"; // a bare provider assertion never satisfies a rule
+  return idx(ASSURANCE, effectiveAssurance(mode, today)) >= idx(ASSURANCE, need);
+}
+
+/** True when `mode` meets `requires` (one Requirement, or `any_of` a list of them). */
+export function satisfies(mode: Partial<Mode>, requires: Requires, today?: string): boolean {
+  const any = "any_of" in requires ? requires.any_of : [requires];
+  return any.some((r) => meets(mode, r, today));
+}
+
+/** `*` matches any run of characters; everything else is literal (spec section 5.1). */
+function hostMatches(host: string, pattern: string): boolean {
+  const re = pattern.split("*").map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*");
+  return new RegExp(`^${re}$`, "s").test(host);
+}
+
+/** A destination registry: the actual services behind the destination categories (spec section 5.1). */
+export class Destinations {
+  readonly doc: OppDocument;
+  readonly name: string;
+  readonly items: Map<string, DestinationEntry>;
+
+  constructor(src: string | OppDocument) {
+    const doc = read(src);
+    const errs = schemaErrors(doc, "destinations");
+    const seen = new Set<string>();
+    for (const d of (errs.length ? [] : doc.destinations) as DestinationEntry[]) {
+      if (seen.has(d.id) || (DESTINATIONS as readonly string[]).includes(d.id))
+        errs.push(`destinations/${d.id}: id is a duplicate or a category name`);
+      seen.add(d.id);
+      if (new Set(d.modes.map((m) => m.id)).size !== d.modes.length) errs.push(`destinations/${d.id}: duplicate mode id`);
+      for (const m of d.modes) {
+        const kinds = (m.evidence ?? []).map((e) => e.kind);
+        if (m.assurance !== "asserted" && !kinds.length)
+          errs.push(`destinations/${d.id}/${m.id}: assurance '${m.assurance}' needs evidence`);
+        if (m.assurance === "verified" && !kinds.some((k) => VERIFIABLE_EVIDENCE.includes(k)))
+          errs.push(`destinations/${d.id}/${m.id}: 'verified' needs attestation or client_build evidence`);
+        if (m.mechanism === "plaintext" && m.plaintext_access !== "provider")
+          errs.push(`destinations/${d.id}/${m.id}: a plaintext mode gives the provider plaintext access`);
+      }
+    }
+    if (errs.length) throw new OppError(errs);
+    this.doc = doc;
+    this.name = doc.name;
+    this.items = new Map((doc.destinations as DestinationEntry[]).map((d) => [d.id, d]));
+  }
+
+  has(id: string): boolean {
+    return this.items.has(id);
+  }
+
+  /**
+   * The category, registry entry (null for a bare category) and mode for a destination id or a bare category.
+   *
+   * A bare category is an ordinary plaintext service. A registry entry with several modes needs `mode`.
+   */
+  resolve(destination: string, mode?: string | null): ResolvedDestination {
+    const wanted = mode ?? null;
+    if ((DESTINATIONS as readonly string[]).includes(destination)) {
+      if (wanted !== null && wanted !== "plaintext")
+        throw new OppError(`mode '${wanted}' needs a destination id, not the category '${destination}'`);
+      return { category: destination as Destination, entry: null, mode: PLAINTEXT_MODE };
+    }
+    const entry = this.items.get(destination);
+    if (!entry) throw new OppError(`unknown destination ${destination}`);
+    const modes = new Map(entry.modes.map((m) => [m.id, m]));
+    if (wanted === null && modes.size > 1) {
+      const names = [...modes.keys()].sort().map((m) => `'${m}'`).join(", ");
+      throw new OppError(`destination ${destination} has several modes; name one of [${names}]`);
+    }
+    if (wanted !== null && !modes.has(wanted)) throw new OppError(`destination ${destination} has no mode '${wanted}'`);
+    return { category: entry.category, entry, mode: wanted ? modes.get(wanted)! : entry.modes[0] };
+  }
+
+  /** The registry entry whose `endpoints` match a host name, or null. `*` matches any run of characters. */
+  forEndpoint(host: string): DestinationEntry | null {
+    const h = host.toLowerCase();
+    for (const d of this.items.values()) if ((d.endpoints ?? []).some((p) => hostMatches(h, p.toLowerCase()))) return d;
+    return null;
   }
 }
 
@@ -287,13 +587,14 @@ export function presetForNaics(code: string | number): OppDocument {
   return presets().get(best)!;
 }
 
-/** Problems in a catalog, model or presets document; empty when it conforms. */
+/** Problems in a catalog, model, presets or destination registry document; empty when it conforms. */
 export function validate(src: string | OppDocument, catalog?: Catalog): string[] {
   const doc = read(src);
   try {
     const kind = kindOf(doc);
     if (kind === "presets") return presetErrors(doc, catalog);
-    if (kind === "catalog") new Catalog(doc);
+    if (kind === "destinations") new Destinations(doc);
+    else if (kind === "catalog") new Catalog(doc);
     else new Model(doc, catalog);
   } catch (e) {
     if (e instanceof OppError) return e.problems;

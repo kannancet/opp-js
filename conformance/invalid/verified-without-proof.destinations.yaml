@@ -1,0 +1,7 @@
+opp: "0.2.0"
+name: bad
+destinations:
+  - id: v
+    category: external_ai
+    modes:
+      - {id: m, mechanism: fhe, plaintext_access: none, key_custody: client, retention: none, assurance: verified, evidence: [{kind: admin_approval, ref: x}]}
