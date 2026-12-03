@@ -24,8 +24,8 @@
 
 ---
 
-The JavaScript and TypeScript SDK for the [Open Privacy Protocol](https://openprivacyprotocol.com/) (OPP), the open standard for
-describing what is private and confidential in any data. Use it in agents, LLM gateways and web services to validate
+The JavaScript and TypeScript SDK for the [Open Privacy Protocol](https://openprivacyprotocol.com/) (OPP), the privacy context layer for AI:
+an open standard for what is private, where it may go, how it must be protected there and for which purpose. Use it in agents, LLM gateways and web services to validate
 privacy models, resolve how sensitive information may be used and shared, whatever protects it (redaction,
 pseudonymization, blocking, or routing to confidential or encrypted compute), and call
 an [OPP Engine](https://github.com/kannancet/open-privacy-protocol-engine) query server.
