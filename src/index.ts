@@ -13,4 +13,4 @@ export {
   type EngineClientOptions,
   type Finding,
 } from "./client.js";
-export const VERSION = "0.2.0-alpha.1";
+export const VERSION = "0.2.0-alpha.2";
