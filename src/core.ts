@@ -195,7 +195,8 @@ const isMapping = (v: unknown): v is OppDocument => v !== null && typeof v === "
 function uses02(doc: OppDocument): boolean {
   const fresh = ["id", "purpose", "requires", "obligations", "on_unmet"];
   const overrides: unknown = (doc.rules || {}).overrides || [];
-  return "purposes" in doc || (Array.isArray(overrides) && overrides.some((o) => isMapping(o) && fresh.some((f) => f in o)));
+  const top = ["purposes", "industry", "frameworks", "data_types"];
+  return top.some((k) => k in doc) || (Array.isArray(overrides) && overrides.some((o) => isMapping(o) && fresh.some((f) => f in o)));
 }
 
 /** Spec section 1.1: reject documents written for a later version, and 0.2 features declared as 0.1. */
@@ -346,6 +347,17 @@ export class Model {
       }
     }
     const rules = doc.rules ?? {};
+    // The overview (4.11): the ids it uses resolve.
+    const listed = new Set<string>((doc.frameworks ?? []).map((f: OppDocument) => f.id));
+    if (listed.size !== (doc.frameworks ?? []).length) errs.push("frameworks: duplicate id");
+    const seen = new Set<string>();
+    for (const t of doc.data_types ?? []) {
+      if (!this.known(t.class)) errs.push(`data_types/${t.class}: unknown class ${t.class}`);
+      if (seen.has(t.class)) errs.push(`data_types/${t.class}: listed more than once`);
+      seen.add(t.class);
+      for (const f of t.frameworks ?? [])
+        if ("frameworks" in doc && !listed.has(f.id)) errs.push(`data_types/${t.class}: framework '${f.id}' is not listed in frameworks`);
+    }
     for (const p of doc.purposes ?? []) this.purposes.set(p.id, p);
     if (this.purposes.size !== (doc.purposes ?? []).length) errs.push("purposes: duplicate id");
     const ids = new Set<string>();
